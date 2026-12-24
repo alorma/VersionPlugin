@@ -33,7 +33,7 @@ plugins {
 ```
 
 3. Create `version.properties` in the **root project directory** (all four keys are required; a missing
-   file or key fails the build as soon as the version is used):
+   file or key fails the build):
 
 ```properties
 major=1

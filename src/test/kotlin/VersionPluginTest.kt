@@ -501,11 +501,10 @@ class VersionPluginTest {
     // --- missing version.properties ---
 
     @Test
-    fun `missing version properties file only fails when the version is used`() {
+    fun `any build fails when version properties file is missing`() {
         writeBuildScript()
 
-        runner("help").build()
-        val result = runner("version").buildAndFail()
+        val result = runner("help").buildAndFail()
 
         assertTrue(result.output.contains("version.properties file not found"), result.output)
     }
@@ -514,7 +513,6 @@ class VersionPluginTest {
     fun `jvm project fails when version properties file is missing`() {
         writeJvmBuildScript(versionPlugin, "`java-library`")
 
-        // Gradle itself reads project.version while configuring a JVM project
         val result = runner("help").buildAndFail()
 
         assertTrue(result.output.contains("version.properties file not found"), result.output)

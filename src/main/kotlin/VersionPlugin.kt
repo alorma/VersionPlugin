@@ -10,6 +10,13 @@ class VersionPlugin : Plugin<Project> {
     override fun apply(target: Project) {
         val extension = target.extensions.create("appVersion", VersionExtension::class.java, target)
 
+        // To generate the accessors of a precompiled convention plugin, Gradle applies this plugin to a temporary
+        // project without version.properties, and never evaluates it. Failing after evaluation, instead of here,
+        // lets that work while real builds still report the missing file.
+        if (!extension.hasVersionFile) {
+            target.afterEvaluate { extension.versionName }
+        }
+
         target.tasks.register("version", DefaultTask::class.java, Action { task ->
             task.group = "help"
             task.description = "Displays the current version information"
@@ -64,7 +71,6 @@ class VersionPlugin : Plugin<Project> {
             })
 
             val android = target.extensions.getByType(ApplicationExtension::class.java)
-            // Without the file, the lazy versionCode below reports the error once a variant needs it
             if (extension.hasVersionFile) {
                 android.defaultConfig {
                     versionName = extension.versionName
@@ -82,29 +88,24 @@ class VersionPlugin : Plugin<Project> {
         // AGP applies it to Android applications too, whose project.version must stay untouched.
         listOf("com.android.library", "org.jetbrains.kotlin.multiplatform", "java").forEach { pluginId ->
             target.plugins.withId(pluginId) {
-                target.version = extension.projectVersion()
+                if (extension.hasVersionFile) {
+                    target.version = extension.versionName
+                }
             }
         }
     }
 }
 
-/** Stands in for `project.version` when `version.properties` is missing: fails when the version is used. */
-private class MissingVersion(private val extension: VersionExtension) {
-    override fun toString(): String = extension.versionName
-}
-
 open class VersionExtension(project: Project) {
     private val versionFile = project.rootProject.file("version.properties")
 
-    // Read lazily: Gradle applies the plugin to a temporary project without version.properties when it
-    // generates the accessors of precompiled convention plugins
+    // Read lazily, so that the plugin can be applied without the file (see VersionPlugin.apply)
     private val versionProperties by lazy {
         check(versionFile.exists()) { "version.properties file not found at ${versionFile.absolutePath}" }
         Properties().apply { versionFile.inputStream().use(::load) }
     }
 
-    internal val hasVersionFile: Boolean
-        get() = versionFile.exists()
+    internal val hasVersionFile: Boolean = versionFile.exists()
 
     val major: Int by lazy { versionProperties.getProperty("major").toInt() }
     val minor: Int by lazy { versionProperties.getProperty("minor").toInt() }
@@ -117,8 +118,6 @@ open class VersionExtension(project: Project) {
             if (snapshot) append("-SNAPSHOT")
         }
     }
-
-    internal fun projectVersion(): Any = if (hasVersionFile) versionName else MissingVersion(this)
 
     /**
      * Form factor of this module. Added to the `versionCode` so that modules sharing one Google Play
