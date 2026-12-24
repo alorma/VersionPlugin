@@ -1,3 +1,4 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.plugin.compatibility.compatibility
 
 plugins {
@@ -31,6 +32,8 @@ tasks.pluginUnderTestMetadata {
 
 tasks.test {
     useJUnitPlatform()
+    // Shows the output of the failed TestKit build in the CI log
+    testLogging { exceptionFormat = TestExceptionFormat.FULL }
 }
 
 gradlePlugin {
@@ -42,7 +45,7 @@ gradlePlugin {
             id = "io.github.alorma.version"
             implementationClass = "VersionPlugin"
             displayName = "Version Plugin"
-            description = "Automatically configure versioning from a version.properties file — supports Android apps, Android libraries, and Kotlin Multiplatform (KMP) projects"
+            description = "Automatically configure versioning from a version.properties file — supports Android apps, Android libraries, Kotlin Multiplatform (KMP) and JVM projects"
             tags = listOf("android", "kotlin-multiplatform", "kmp", "versioning")
             compatibility {
                 features {

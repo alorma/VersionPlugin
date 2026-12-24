@@ -10,12 +10,22 @@ class VersionPlugin : Plugin<Project> {
     override fun apply(target: Project) {
         val extension = target.extensions.create("appVersion", VersionExtension::class.java, target)
 
+        // To generate the accessors of a precompiled convention plugin, Gradle applies this plugin to a temporary
+        // project without version.properties, and never evaluates it. Failing after evaluation, instead of here,
+        // lets that work while real builds still report the missing file.
+        if (!extension.hasVersionFile) {
+            target.afterEvaluate { extension.versionName }
+        }
+
         target.tasks.register("version", DefaultTask::class.java, Action { task ->
             task.group = "help"
             task.description = "Displays the current version information"
 
             val versionName = extension.versionName
-            val versionCode = target.provider { extension.versionCode }
+            // Resolved outside doLast: capturing the project there breaks the configuration cache
+            val versionCode = target.provider {
+                if (target.pluginManager.hasPlugin("com.android.application")) extension.versionCode else null
+            }
             val major = extension.major
             val minor = extension.minor
             val patch = extension.patch
@@ -26,9 +36,7 @@ class VersionPlugin : Plugin<Project> {
                 println("  Version Information")
                 println("====================================")
                 println("Version Name: $versionName")
-                if (target.plugins.hasPlugin("com.android.application")) {
-                    println("Version Code: ${versionCode.get()}")
-                }
+                versionCode.orNull?.let { println("Version Code: $it") }
                 println()
                 println("Components:")
                 println("  Major:    $major")
@@ -63,8 +71,10 @@ class VersionPlugin : Plugin<Project> {
             })
 
             val android = target.extensions.getByType(ApplicationExtension::class.java)
-            android.defaultConfig {
-                versionName = extension.versionName
+            if (extension.hasVersionFile) {
+                android.defaultConfig {
+                    versionName = extension.versionName
+                }
             }
             // formFactor is set in the user's appVersion { } block, which runs after this plugin is applied,
             // so the code is wired lazily through the variant API
@@ -74,34 +84,39 @@ class VersionPlugin : Plugin<Project> {
             }
         }
 
-        target.plugins.withId("com.android.library") {
-            target.version = extension.versionName
-        }
-
-        target.plugins.withId("org.jetbrains.kotlin.multiplatform") {
-            target.version = extension.versionName
+        // "java" covers every JVM module (Kotlin/JVM, java-library, application...). "java-base" would not do:
+        // AGP applies it to Android applications too, whose project.version must stay untouched.
+        listOf("com.android.library", "org.jetbrains.kotlin.multiplatform", "java").forEach { pluginId ->
+            target.plugins.withId(pluginId) {
+                if (extension.hasVersionFile) {
+                    target.version = extension.versionName
+                }
+            }
         }
     }
 }
 
-open class VersionExtension(private val project: Project) {
-    private val versionProperties = Properties().apply {
-        val versionFile = project.rootProject.file("version.properties")
-        if (versionFile.exists()) {
-            load(versionFile.inputStream())
-        } else {
-            throw IllegalStateException("version.properties file not found at ${versionFile.absolutePath}")
-        }
+open class VersionExtension(project: Project) {
+    private val versionFile = project.rootProject.file("version.properties")
+
+    // Read lazily, so that the plugin can be applied without the file (see VersionPlugin.apply)
+    private val versionProperties by lazy {
+        check(versionFile.exists()) { "version.properties file not found at ${versionFile.absolutePath}" }
+        Properties().apply { versionFile.inputStream().use(::load) }
     }
 
-    val major: Int = versionProperties.getProperty("major").toInt()
-    val minor: Int = versionProperties.getProperty("minor").toInt()
-    val patch: Int = versionProperties.getProperty("patch").toInt()
-    val snapshot: Boolean = versionProperties.getProperty("snapshot").toBoolean()
+    internal val hasVersionFile: Boolean = versionFile.exists()
 
-    val versionName: String = buildString {
-        append("$major.$minor.$patch")
-        if (snapshot) append("-SNAPSHOT")
+    val major: Int by lazy { versionProperties.getProperty("major").toInt() }
+    val minor: Int by lazy { versionProperties.getProperty("minor").toInt() }
+    val patch: Int by lazy { versionProperties.getProperty("patch").toInt() }
+    val snapshot: Boolean by lazy { versionProperties.getProperty("snapshot").toBoolean() }
+
+    val versionName: String by lazy {
+        buildString {
+            append("$major.$minor.$patch")
+            if (snapshot) append("-SNAPSHOT")
+        }
     }
 
     /**
@@ -113,7 +128,7 @@ open class VersionExtension(private val project: Project) {
     val versionCode: Int
         get() = baseVersionCode + formFactor.offset
 
-    private val baseVersionCode: Int = run {
+    private val baseVersionCode: Int by lazy {
         val majorPart = major.toString().padStart(3, '0')
         val minorPart = minor.toString().padStart(3, '0')
         val patchPart = patch.toString().padStart(3, '0')

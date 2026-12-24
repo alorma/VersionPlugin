@@ -298,7 +298,225 @@ class VersionPluginTest {
         )
     }
 
+    // --- jvm ---
+
+    private fun writeJvmBuildScript(vararg plugins: String) {
+        writeKmpBuildScript()
+        projectDir.resolve("build.gradle.kts").writeText(
+            """
+            plugins {
+                ${plugins.joinToString("\n                ")}
+            }
+            val projectVersion = provider { project.version.toString() }
+            tasks.register("printProjectVersion") {
+                doLast { println("projectVersion=${'$'}{projectVersion.get()}") }
+            }
+            """.trimIndent()
+        )
+    }
+
+    private val versionPlugin = """id("io.github.alorma.version")"""
+
+    @Test
+    fun `plugin sets project version for kotlin jvm project`() {
+        writeVersionProperties(major = 1, minor = 2, patch = 3, snapshot = false)
+        writeJvmBuildScript("""id("org.jetbrains.kotlin.jvm") version "2.4.10"""", versionPlugin)
+
+        val result = runner("printProjectVersion").build()
+
+        assertTrue(result.output.contains("projectVersion=1.2.3"), result.output)
+    }
+
+    @Test
+    fun `plugin sets project version for java library applied after it`() {
+        writeVersionProperties(major = 1, minor = 2, patch = 3, snapshot = true)
+        writeJvmBuildScript(versionPlugin, "`java-library`")
+
+        val result = runner("printProjectVersion").build()
+
+        assertTrue(result.output.contains("projectVersion=1.2.3-SNAPSHOT"), result.output)
+    }
+
+    @Test
+    fun `plugin does not set project version for android application`() {
+        writeVersionProperties(major = 1, minor = 2, patch = 3, snapshot = false)
+        writeAndroidAppBuildScript()
+        projectDir.resolve("build.gradle.kts").appendText(
+            """
+
+            val projectVersion = provider { project.version.toString() }
+            tasks.register("printProjectVersion") {
+                doLast { println("projectVersion=${'$'}{projectVersion.get()}") }
+            }
+            """.trimIndent()
+        )
+
+        val result = runner("printProjectVersion").build()
+
+        assertTrue(result.output.contains("projectVersion=unspecified"), result.output)
+    }
+
+    // --- version task and configuration cache ---
+
+    private fun assertVersionTaskReusesConfigurationCache(): String {
+        runner("version", "--configuration-cache").build()
+        val second = runner("version", "--configuration-cache").build()
+
+        assertTrue(second.output.contains("Reusing configuration cache"), second.output)
+        assertTrue(second.output.contains("Version Name: 1.2.3"), second.output)
+        return second.output
+    }
+
+    @Test
+    fun `version task reuses configuration cache`() {
+        writeVersionProperties(major = 1, minor = 2, patch = 3, snapshot = false)
+        writeBuildScript()
+
+        val output = assertVersionTaskReusesConfigurationCache()
+
+        assertFalse(output.contains("Version Code:"), output)
+    }
+
+    @Test
+    fun `version task reuses configuration cache for android application`() {
+        writeVersionProperties(major = 1, minor = 2, patch = 3, snapshot = false)
+        writeAndroidAppBuildScript(formFactor = "WEAR")
+
+        val output = assertVersionTaskReusesConfigurationCache()
+
+        assertTrue(output.contains("Version Code: 10020033"), output)
+    }
+
+    @Test
+    fun `configuration cache is invalidated when version properties change`() {
+        writeVersionProperties(major = 1, minor = 2, patch = 3, snapshot = false)
+        writeBuildScript()
+        runner("version", "--configuration-cache").build()
+
+        writeVersionProperties(major = 1, minor = 2, patch = 4, snapshot = false)
+        val result = runner("version", "--configuration-cache").build()
+
+        assertTrue(result.output.contains("Version Name: 1.2.4"), result.output)
+    }
+
+    // --- precompiled convention plugins ---
+
+    /** Applies [pluginId] and the version plugin from the `plugins {}` block of a convention plugin in build-logic. */
+    private fun writeConventionPluginBuild(pluginId: String, dependency: String, configuration: String) {
+        val repositories = "repositories { google(); mavenCentral(); gradlePluginPortal() }"
+        // Only this plugin's own classes: the jars in the classpath under test could clash with [dependency]
+        val classpath = GradleRunner.create().withPluginClasspath().pluginClasspath
+            .filter { it.isDirectory }
+            .joinToString { "\"${it.invariantSeparatorsPath}\"" }
+        projectDir.resolve("settings.gradle.kts").writeText(
+            """
+            pluginManagement {
+                $repositories
+                includeBuild("build-logic")
+            }
+            dependencyResolutionManagement { $repositories }
+            rootProject.name = "test-convention-project"
+            """.trimIndent()
+        )
+        projectDir.resolve("build.gradle.kts").writeText(
+            """
+            plugins { id("my.convention") }
+            val projectVersion = provider { project.version.toString() }
+            tasks.register("printProjectVersion") {
+                doLast { println("projectVersion=${'$'}{projectVersion.get()}") }
+            }
+            """.trimIndent()
+        )
+        val buildLogic = projectDir.resolve("build-logic")
+        buildLogic.resolve("src/main/kotlin").mkdirs()
+        buildLogic.resolve("settings.gradle.kts").writeText(
+            "dependencyResolutionManagement { $repositories }"
+        )
+        buildLogic.resolve("build.gradle.kts").writeText(
+            """
+            plugins { `kotlin-dsl` }
+            dependencies {
+                implementation(files($classpath))
+                implementation("$dependency")
+            }
+            """.trimIndent()
+        )
+        buildLogic.resolve("src/main/kotlin/my.convention.gradle.kts").writeText(
+            """
+            plugins {
+                id("$pluginId")
+                id("io.github.alorma.version")
+            }
+            $configuration
+            """.trimIndent()
+        )
+    }
+
+    // The plugins must come from build-logic only, so the plugin classpath is not injected
+    private fun conventionRunner(vararg tasks: String): GradleRunner =
+        GradleRunner.create().withProjectDir(projectDir).withArguments(*tasks, "--stacktrace")
+
+    @Test
+    fun `plugin works in the plugins block of a kotlin multiplatform convention plugin`() {
+        writeVersionProperties(major = 1, minor = 2, patch = 3, snapshot = false)
+        writeConventionPluginBuild(
+            pluginId = "org.jetbrains.kotlin.multiplatform",
+            dependency = "org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.10",
+            configuration = "kotlin { jvm() }",
+        )
+
+        val result = conventionRunner("printProjectVersion").build()
+
+        assertTrue(result.output.contains("projectVersion=1.2.3"), result.output)
+    }
+
+    @Test
+    fun `plugin works in the plugins block of a kotlin jvm convention plugin`() {
+        writeVersionProperties(major = 1, minor = 2, patch = 3, snapshot = false)
+        writeConventionPluginBuild(
+            pluginId = "org.jetbrains.kotlin.jvm",
+            dependency = "org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.10",
+            configuration = "",
+        )
+
+        val result = conventionRunner("printProjectVersion").build()
+
+        assertTrue(result.output.contains("projectVersion=1.2.3"), result.output)
+    }
+
+    @Test
+    fun `plugin works in the plugins block of an android application convention plugin`() {
+        writeVersionProperties(major = 1, minor = 2, patch = 3, snapshot = false)
+        writeConventionPluginBuild(
+            pluginId = "com.android.application",
+            dependency = "com.android.tools.build:gradle:9.1.0",
+            configuration = """android { namespace = "com.example.test"; compileSdk = 34 }""",
+        )
+
+        val result = conventionRunner("printVersionCode").build()
+
+        assertTrue(result.output.contains("10020031"), result.output)
+    }
+
     // --- missing version.properties ---
+
+    @Test
+    fun `any build fails when version properties file is missing`() {
+        writeBuildScript()
+
+        val result = runner("help").buildAndFail()
+
+        assertTrue(result.output.contains("version.properties file not found"), result.output)
+    }
+
+    @Test
+    fun `jvm project fails when version properties file is missing`() {
+        writeJvmBuildScript(versionPlugin, "`java-library`")
+
+        val result = runner("help").buildAndFail()
+
+        assertTrue(result.output.contains("version.properties file not found"), result.output)
+    }
 
     @Test
     fun `build fails when version properties file is missing`() {
