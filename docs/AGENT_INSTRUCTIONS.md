@@ -4,8 +4,8 @@ Use this file when you are asked to **add VersionPlugin to a project** (for work
 itself, see [AGENTS.md](../AGENTS.md)).
 
 VersionPlugin is a Gradle plugin (`io.github.alorma.version`, Gradle Plugin Portal) that derives the
-app version from a single `version.properties` file. Supports Android apps, Android libraries and
-Kotlin Multiplatform modules.
+app version from a single `version.properties` file. Supports Android apps, Android libraries,
+Kotlin Multiplatform and JVM modules.
 
 ## 1. Setup (3 steps)
 
@@ -33,7 +33,7 @@ plugins {
 ```
 
 3. Create `version.properties` in the **root project directory** (all four keys are required; a missing
-   file or key fails the build):
+   file or key fails the build as soon as the version is used):
 
 ```properties
 major=1
@@ -42,8 +42,9 @@ patch=0
 snapshot=false
 ```
 
-Plugin order does not matter: the plugin reacts to `com.android.application`, `com.android.library`
-and `org.jetbrains.kotlin.multiplatform` whenever they are applied.
+Plugin order does not matter: the plugin reacts to `com.android.application`, `com.android.library`,
+`org.jetbrains.kotlin.multiplatform` and `java` (applied by every JVM plugin) whenever they are applied.
+It can also go in the `plugins {}` block of a precompiled convention plugin (`build-logic`).
 
 ## 2. What it configures
 
@@ -52,6 +53,7 @@ and `org.jetbrains.kotlin.multiplatform` whenever they are applied.
 | `com.android.application` | `versionName` in `defaultConfig`; `versionCode` set on each variant output |
 | `com.android.library` | `project.version` |
 | `org.jetbrains.kotlin.multiplatform` | `project.version` (picked up by `maven-publish`) |
+| JVM (`org.jetbrains.kotlin.jvm`, `java-library`, `application`, ...) | `project.version` |
 
 Do **not** also set `versionName` / `versionCode` by hand in `defaultConfig`; the plugin owns them.
 

@@ -42,7 +42,7 @@ gradlePlugin {
             id = "io.github.alorma.version"
             implementationClass = "VersionPlugin"
             displayName = "Version Plugin"
-            description = "Automatically configure versioning from a version.properties file — supports Android apps, Android libraries, and Kotlin Multiplatform (KMP) projects"
+            description = "Automatically configure versioning from a version.properties file — supports Android apps, Android libraries, Kotlin Multiplatform (KMP) and JVM projects"
             tags = listOf("android", "kotlin-multiplatform", "kmp", "versioning")
             compatibility {
                 features {

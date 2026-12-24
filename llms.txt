@@ -1,6 +1,6 @@
 # VersionPlugin
 
-> Gradle plugin (`io.github.alorma.version`) that sets versionName / versionCode (Android apps) or project.version (Android libraries, Kotlin Multiplatform) from a `version.properties` file. Published on the Gradle Plugin Portal.
+> Gradle plugin (`io.github.alorma.version`) that sets versionName / versionCode (Android apps) or project.version (Android libraries, Kotlin Multiplatform, JVM modules) from a `version.properties` file. Published on the Gradle Plugin Portal.
 
 ## Using the plugin
 

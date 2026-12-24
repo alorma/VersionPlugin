@@ -1,6 +1,6 @@
 # VersionPlugin
 
-A Gradle plugin that automatically configures versioning from a `version.properties` file. Works with Android apps, Android libraries, and Kotlin Multiplatform (KMP) projects.
+A Gradle plugin that automatically configures versioning from a `version.properties` file. Works with Android apps, Android libraries, Kotlin Multiplatform (KMP) and JVM projects.
 
 ## For AI agents
 
@@ -24,7 +24,7 @@ versionPlugin = { id = "io.github.alorma.version", version.ref = "versionPlugin"
 ### 2. Apply the plugin in your module
 
 ```kotlin
-// app/build.gradle.kts  (Android app, Android library, or KMP module)
+// app/build.gradle.kts  (Android app, Android library, KMP or JVM module)
 plugins {
     alias(libs.plugins.versionPlugin)
 }
@@ -55,6 +55,7 @@ That's it. The plugin reads the file and automatically configures versioning:
 | `com.android.application` | `android.defaultConfig.versionName` and `android.defaultConfig.versionCode` |
 | `com.android.library` | `project.version` |
 | `org.jetbrains.kotlin.multiplatform` | `project.version` |
+| JVM modules (`org.jetbrains.kotlin.jvm`, `java-library`, `application`, ...) | `project.version` |
 
 ## Version format
 
