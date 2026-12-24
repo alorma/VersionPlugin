@@ -9,7 +9,7 @@ Kotlin Multiplatform and JVM modules.
 
 ## 1. Setup (3 steps)
 
-Latest version: check the Gradle Plugin Portal / `build.gradle.kts` in this repo (`1.1.1` at the time
+Latest version: check the Gradle Plugin Portal / `build.gradle.kts` in this repo (`1.2.0` at the time
 of writing).
 
 1. Add to the version catalog (or use the `id(...) version` form below):
@@ -17,7 +17,7 @@ of writing).
 ```toml
 # gradle/libs.versions.toml
 [versions]
-versionPlugin = "1.1.1"
+versionPlugin = "1.2.0"
 
 [plugins]
 versionPlugin = { id = "io.github.alorma.version", version.ref = "versionPlugin" }
@@ -28,7 +28,7 @@ versionPlugin = { id = "io.github.alorma.version", version.ref = "versionPlugin"
 ```kotlin
 plugins {
   alias(libs.plugins.versionPlugin)
-  // or: id("io.github.alorma.version") version "1.1.1"
+  // or: id("io.github.alorma.version") version "1.2.0"
 }
 ```
 
