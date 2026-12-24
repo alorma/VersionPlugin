@@ -1,3 +1,4 @@
+import org.gradle.api.tasks.testing.logging.TestExceptionFormat
 import org.gradle.plugin.compatibility.compatibility
 
 plugins {
@@ -31,6 +32,8 @@ tasks.pluginUnderTestMetadata {
 
 tasks.test {
     useJUnitPlatform()
+    // Shows the output of the failed TestKit build in the CI log
+    testLogging { exceptionFormat = TestExceptionFormat.FULL }
 }
 
 gradlePlugin {

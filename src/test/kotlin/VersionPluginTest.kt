@@ -410,7 +410,10 @@ class VersionPluginTest {
             .joinToString { "\"${it.invariantSeparatorsPath}\"" }
         projectDir.resolve("settings.gradle.kts").writeText(
             """
-            pluginManagement { includeBuild("build-logic") }
+            pluginManagement {
+                $repositories
+                includeBuild("build-logic")
+            }
             dependencyResolutionManagement { $repositories }
             rootProject.name = "test-convention-project"
             """.trimIndent()
@@ -468,6 +471,20 @@ class VersionPluginTest {
     }
 
     @Test
+    fun `plugin works in the plugins block of a kotlin jvm convention plugin`() {
+        writeVersionProperties(major = 1, minor = 2, patch = 3, snapshot = false)
+        writeConventionPluginBuild(
+            pluginId = "org.jetbrains.kotlin.jvm",
+            dependency = "org.jetbrains.kotlin:kotlin-gradle-plugin:2.4.10",
+            configuration = "",
+        )
+
+        val result = conventionRunner("printProjectVersion").build()
+
+        assertTrue(result.output.contains("projectVersion=1.2.3"), result.output)
+    }
+
+    @Test
     fun `plugin works in the plugins block of an android application convention plugin`() {
         writeVersionProperties(major = 1, minor = 2, patch = 3, snapshot = false)
         writeConventionPluginBuild(
@@ -485,10 +502,20 @@ class VersionPluginTest {
 
     @Test
     fun `missing version properties file only fails when the version is used`() {
-        writeJvmBuildScript(versionPlugin, "`java-library`")
+        writeBuildScript()
 
         runner("help").build()
-        val result = runner("printProjectVersion").buildAndFail()
+        val result = runner("version").buildAndFail()
+
+        assertTrue(result.output.contains("version.properties file not found"), result.output)
+    }
+
+    @Test
+    fun `jvm project fails when version properties file is missing`() {
+        writeJvmBuildScript(versionPlugin, "`java-library`")
+
+        // Gradle itself reads project.version while configuring a JVM project
+        val result = runner("help").buildAndFail()
 
         assertTrue(result.output.contains("version.properties file not found"), result.output)
     }
